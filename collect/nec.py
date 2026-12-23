@@ -45,9 +45,9 @@ def parse(raw):
 def call(key, path, **p):
     url = B + path + "?" + urllib.parse.urlencode({"ServiceKey": key, "resultType": "json", **p})
     last = ""
-    for a in range(6):
+    for a in range(5):
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=60) as r:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=30) as r:
                 return parse(r.read())
         except urllib.error.HTTPError as e:
             body = e.read()
@@ -60,7 +60,7 @@ def call(key, path, **p):
                     return str(e.code), last, 0, []
         except Exception as e:
             last = scrub(f"{type(e).__name__} {str(e)[:120]}")
-        time.sleep(min(60, 4 * 2 ** a))
+        time.sleep(3 + 3 * a)
     return "ERR", last, 0, []
 
 good = {}
