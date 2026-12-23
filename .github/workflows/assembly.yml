@@ -1,0 +1,32 @@
+name: 국회 데이터 수집
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "test(5건씩 시험) 또는 full(전체)"
+        default: test
+        type: choice
+        options: [test, full]
+permissions:
+  contents: write
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 수집
+        env:
+          ASSEMBLY_KEY: ${{ secrets.ASSEMBLY_KEY }}
+          MODE: ${{ inputs.mode }}
+        run: python3 collect/assembly.py
+      - name: 결과 저장
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/assembly
+          git commit -m "국회 데이터 수집 $(date -u +%F)" || echo "바뀐 것 없음"
+          git push

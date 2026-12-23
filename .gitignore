@@ -1,0 +1,2 @@
+data/assembly/*.tmp
+__pycache__/
