@@ -18,17 +18,19 @@ def call(svc, use_key=True, **params):
     if use_key:
         q = {"KEY": KEY, **q}
     url = BASE + svc + "?" + urllib.parse.urlencode(q)
-    for attempt in range(4):
+    for attempt in range(8):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r:
                 return json.load(r)
         except Exception as e:  # 키가 들어간 주소는 출력하지 않는다
             info = ""
+            if isinstance(e, urllib.error.URLError) and not isinstance(e, urllib.error.HTTPError):
+                info = f" {type(e.reason).__name__} {str(e.reason)[:120]}"
             if isinstance(e, urllib.error.HTTPError):
                 body = e.read()[:300].decode("utf-8", "replace").replace(KEY, "***")
                 info = f" HTTP {e.code} {body!r}"
             print(f"{svc} 재시도 {attempt + 1}: {type(e).__name__}{info}", flush=True)
-            time.sleep(3 * (attempt + 1))
+            time.sleep(min(90, 5 * 2 ** attempt))
     raise SystemExit(f"{svc} 호출 실패")
 
 def rows(svc, size=1000, limit=None, **params):
