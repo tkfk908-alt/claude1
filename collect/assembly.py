@@ -18,9 +18,9 @@ def call(svc, use_key=True, **params):
     if use_key:
         q = {"KEY": KEY, **q}
     url = BASE + svc + "?" + urllib.parse.urlencode(q)
-    for attempt in range(8):
+    for attempt in range(5):
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30) as r:
                 return json.load(r)
         except Exception as e:  # 키가 들어간 주소는 출력하지 않는다
             info = ""
@@ -46,7 +46,7 @@ def rows(svc, size=1000, limit=None, **params):
         head, body = d[svc][0]["head"], d[svc]
         total = head[0]["list_total_count"]
         out += body[1].get("row", []) if len(body) > 1 else []
-        print(f"{svc}: {len(out)}/{total}", flush=True)
+        if svc != "nojepdqqaweusdfbi": print(f"{svc}: {len(out)}/{total}", flush=True)
         if len(out) >= total or (limit and len(out) >= limit):
             break
         page += 1
@@ -70,29 +70,42 @@ if os.environ.get("MODE", "full") == "test":
     save("test_members.json", m); save("test_bills.json", b); save("test_votes.json", v)
     sys.exit(0)
 
-members = rows("nwvrqwxyaytdsfvhu")                     # 국회의원 인적사항(현직)
-save("members_22.json", members)
-bills = rows("ncocpgfiaoituanbr", AGE="22")             # 본회의 처리 의안 표결 집계
+def load(name, default):
+    f = os.path.join(OUT, name)
+    return json.load(open(f, encoding="utf-8")) if os.path.exists(f) else default
+
+if not os.path.exists(os.path.join(OUT, "members_22.json")):
+    save("members_22.json", rows("nwvrqwxyaytdsfvhu"))       # 국회의원 인적사항(현직)
+bills = rows("ncocpgfiaoituanbr", AGE="22")                    # 본회의 처리 의안 표결 집계
 save("plenary_bills_22.json", bills)
-# 법안별 의원 표결: 용량을 줄이려 "MONA_CD|POLY_CD|결과" 한 줄씩 저장
+
+# 법안별 의원 표결: "MONA_CD|POLY_CD|결과" 한 줄씩. 이미 받은 법안은 건너뛰고, 50건마다 저장(끊겨도 이어 받기)
 CODE = {"찬성": "Y", "반대": "N", "기권": "B", "불참": "A"}
-votes, people, parties, fail = {}, {}, {}, []
-for i, b in enumerate(bills):
-    if not b.get("BILL_ID"):
-        continue
+votes = load("member_votes_22.json", {})
+people = load("vote_people_22.json", {})
+parties = load("vote_parties_22.json", {})
+fail = []
+todo = [b for b in bills if b.get("BILL_ID") and b["BILL_ID"] not in votes]
+print(f"이미 받음 {len(votes)}건, 남은 법안 {len(todo)}건", flush=True)
+DEADLINE = time.time() + float(os.environ.get("MAX_MIN", "95")) * 60
+def flush():
+    save("member_votes_22.json", votes); save("vote_people_22.json", people)
+    save("vote_parties_22.json", parties); save("vote_failures_22.json", fail)
+for i, b in enumerate(todo, 1):
+    if time.time() > DEADLINE:
+        print("시간 제한: 여기까지 저장하고 다음 실행에서 이어 받음", flush=True)
+        break
     try:
         rs = rows("nojepdqqaweusdfbi", AGE="22", BILL_ID=b["BILL_ID"])
     except SystemExit as e:
         fail.append([b.get("BILL_NO"), str(e)])
-        rs = []
+        continue
     votes[b["BILL_ID"]] = [f'{r.get("MONA_CD")}|{r.get("POLY_CD")}|{CODE.get(r.get("RESULT_VOTE_MOD"), r.get("RESULT_VOTE_MOD"))}' for r in rs]
     for r in rs:
         people[r.get("MONA_CD")] = [r.get("HG_NM"), r.get("HJ_NM"), r.get("ORIG_NM")]
         parties[r.get("POLY_CD")] = r.get("POLY_NM")
-    if i % 100 == 0:
-        print(f"의원 표결 {i}/{len(bills)}", flush=True)
-    time.sleep(0.15)
-save("member_votes_22.json", votes)
-save("vote_people_22.json", people)
-save("vote_parties_22.json", parties)
-save("vote_failures_22.json", fail)
+    if i % 50 == 0:
+        flush(); print(f"의원 표결 {len(votes)}/{len(bills)}", flush=True)
+    time.sleep(0.1)
+flush()
+print(f"끝: 의원 표결 {len(votes)}/{len(bills)}, 실패 {len(fail)}", flush=True)
