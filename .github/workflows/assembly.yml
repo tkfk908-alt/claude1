@@ -7,6 +7,9 @@ on:
         default: test
         type: choice
         options: [test, full]
+      max_min:
+        description: "이번 실행에서 표결을 받을 최대 분"
+        default: "95"
 permissions:
   contents: write
 jobs:
@@ -22,6 +25,7 @@ jobs:
         env:
           ASSEMBLY_KEY: ${{ secrets.ASSEMBLY_KEY }}
           MODE: ${{ inputs.mode }}
+          MAX_MIN: ${{ inputs.max_min }}
         run: python3 collect/assembly.py
         continue-on-error: true
       - name: 결과 저장
