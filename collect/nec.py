@@ -3,6 +3,7 @@
 키는 환경변수에서만 읽고 출력·파일에 남기지 않는다. 주소(addr)와 생일의 월일은 저장하지 않는다."""
 import json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 
 ENV = ["NEC_API_KEY", "NEC_API_KEY2"]
 KEYS = {}
@@ -76,15 +77,12 @@ for svc, path in (("당선인", WIN), ("후보자", CAN), ("코드", CODE)):
 log = {"works": {s: next(n for n, k in KEYS.items() if k == v) for s, v in good.items()}, "sets": []}
 
 def rows(svc, path, sid, typ):
-    out, page, tot, code, msg = [], 1, 0, "", ""
-    while True:
-        code, msg, t, it = call(good[svc], path, pageNo=page, numOfRows=100, sgId=sid, sgTypecode=typ)
-        tot = max(tot, t)
-        out += it
-        if not it or len(out) >= tot:
-            break
-        page += 1
-        time.sleep(0.1)
+    get = lambda pg: call(good[svc], path, pageNo=pg, numOfRows=100, sgId=sid, sgTypecode=typ)
+    code, msg, tot, out = get(1)
+    if tot > len(out) and out:
+        with ThreadPoolExecutor(5) as ex:
+            for c, m, t, it in ex.map(get, range(2, (tot + 99) // 100 + 1)):
+                out += it
     slim = []
     for r in out:
         s = {k: r[k] for k in KEEP if r.get(k) not in (None, "")}
@@ -115,12 +113,15 @@ PRE = ["19871216", "19921218", "19971218", "20021219", "20071219", "20121219", "
 LOC = ["19950627", "19980604", "20020613", "20060531", "20100602", "20140604", "20180613", "20220601", "20260603"]
 PLAN = {"assembly": [(d, t) for d in GEN for t in ("2", "7")], "assembly_by": [(d, "2") for d in BYE],
         "president": [(d, "1") for d in PRE], "governor": [(d, "3") for d in LOC], "mayor": [(d, "4") for d in LOC]}
+ONLY = os.environ.get("ONLY", "")
 for svc, path, tag in (("당선인", WIN, "win"), ("후보자", CAN, "can")):
     if svc not in good:
         continue
     for grp, lst in PLAN.items():
+        if ONLY and f"{tag}_{grp}" != ONLY:
+            continue
         data = []
         for d, t in lst:
             data += rows(svc, path, d, t)
         save(f"{tag}_{grp}.json", data)
-save("log.json", log)
+save(f"log_{ONLY or 'all'}.json", log)

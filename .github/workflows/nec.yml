@@ -6,32 +6,38 @@ on:
     paths: ["collect/nec.py", "collect/members_all.py", ".github/workflows/nec.yml"]
 permissions:
   contents: write
-concurrency: nec
+concurrency:
+  group: nec
+  cancel-in-progress: true
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        only: [win_assembly, win_assembly_by, win_president, win_governor, win_mayor, can_assembly, can_assembly_by, can_president, can_governor, can_mayor, members]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: 선관위 후보자·당선인
+        if: matrix.only != 'members'
         env:
           NEC_API_KEY: ${{ secrets.NEC_API_KEY }}
           NEC_API_KEY2: ${{ secrets.NEC_API_KEY2 }}
+          ONLY: ${{ matrix.only }}
         run: python3 collect/nec.py
       - name: 역대 국회의원
-        if: always()
-        continue-on-error: true
+        if: matrix.only == 'members'
         env:
           ASSEMBLY_KEY: ${{ secrets.ASSEMBLY_KEY }}
         run: python3 collect/members_all.py
       - name: 결과 저장
-        if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add data/nec
-          git commit -m "선관위·역대 의원 자료 수집 $(date -u +%F)" || echo "바뀐 것 없음"
-          git push
+          git commit -m "자료 수집 ${{ matrix.only }} $(date -u +%F)" || { echo "바뀐 것 없음"; exit 0; }
+          for i in 1 2 3 4 5 6 7 8; do git pull --rebase -q && git push -q && exit 0; sleep $((RANDOM % 10 + 3)); done; exit 1
