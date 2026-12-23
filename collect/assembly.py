@@ -52,7 +52,7 @@ def rows(svc, size=1000, limit=None, **params):
 
 def save(name, data):
     with open(os.path.join(OUT, name), "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=0)
+        json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
     print(f"{name}: {len(data)}건", flush=True)
 
 if os.environ.get("MODE", "full") == "test":
@@ -72,15 +72,25 @@ members = rows("nwvrqwxyaytdsfvhu")                     # 국회의원 인적사
 save("members_22.json", members)
 bills = rows("ncocpgfiaoituanbr", AGE="22")             # 본회의 처리 의안 표결 집계
 save("plenary_bills_22.json", bills)
-votes = {}
+# 법안별 의원 표결: 용량을 줄이려 "MONA_CD|POLY_CD|결과" 한 줄씩 저장
+CODE = {"찬성": "Y", "반대": "N", "기권": "B", "불참": "A"}
+votes, people, parties, fail = {}, {}, {}, []
 for i, b in enumerate(bills):
     if not b.get("BILL_ID"):
         continue
     try:
-        votes[b["BILL_ID"]] = rows("nojepdqqaweusdfbi", AGE="22", BILL_ID=b["BILL_ID"])
+        rs = rows("nojepdqqaweusdfbi", AGE="22", BILL_ID=b["BILL_ID"])
     except SystemExit as e:
-        print(f"{b.get('BILL_NO')} 의원 표결 없음: {e}", flush=True)
+        fail.append([b.get("BILL_NO"), str(e)])
+        rs = []
+    votes[b["BILL_ID"]] = [f'{r.get("MONA_CD")}|{r.get("POLY_CD")}|{CODE.get(r.get("RESULT_VOTE_MOD"), r.get("RESULT_VOTE_MOD"))}' for r in rs]
+    for r in rs:
+        people[r.get("MONA_CD")] = [r.get("HG_NM"), r.get("HJ_NM"), r.get("ORIG_NM")]
+        parties[r.get("POLY_CD")] = r.get("POLY_NM")
     if i % 100 == 0:
         print(f"의원 표결 {i}/{len(bills)}", flush=True)
-    time.sleep(0.2)
+    time.sleep(0.15)
 save("member_votes_22.json", votes)
+save("vote_people_22.json", people)
+save("vote_parties_22.json", parties)
+save("vote_failures_22.json", fail)
