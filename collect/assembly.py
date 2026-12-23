@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """열린국회정보 수집: 22대 의원 인적사항, 본회의 처리 법안 표결 집계, 법안별 의원 표결.
 키는 환경변수 ASSEMBLY_KEY에서만 읽고, 어떤 출력·파일에도 남기지 않는다."""
-import json, os, sys, time, urllib.parse, urllib.request
+import json, os, sys, time, urllib.error, urllib.parse, urllib.request
 
 KEY = os.environ.get("ASSEMBLY_KEY", "")
 if not KEY:
@@ -10,15 +10,24 @@ BASE = "https://open.assembly.go.kr/portal/openapi/"
 OUT = os.path.join(os.path.dirname(__file__), "..", "data", "assembly")
 os.makedirs(OUT, exist_ok=True)
 
-def call(svc, **params):
-    q = {"KEY": KEY, "Type": "json", **params}
+UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+      "Accept": "application/json,text/plain,*/*"}
+
+def call(svc, use_key=True, **params):
+    q = {"Type": "json", **params}
+    if use_key:
+        q = {"KEY": KEY, **q}
     url = BASE + svc + "?" + urllib.parse.urlencode(q)
     for attempt in range(4):
         try:
-            with urllib.request.urlopen(url, timeout=60) as r:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r:
                 return json.load(r)
         except Exception as e:  # 키가 들어간 주소는 출력하지 않는다
-            print(f"{svc} 재시도 {attempt + 1}: {type(e).__name__}", flush=True)
+            info = ""
+            if isinstance(e, urllib.error.HTTPError):
+                body = e.read()[:300].decode("utf-8", "replace").replace(KEY, "***")
+                info = f" HTTP {e.code} {body!r}"
+            print(f"{svc} 재시도 {attempt + 1}: {type(e).__name__}{info}", flush=True)
             time.sleep(3 * (attempt + 1))
     raise SystemExit(f"{svc} 호출 실패")
 
@@ -47,6 +56,12 @@ def save(name, data):
     print(f"{name}: {len(data)}건", flush=True)
 
 if os.environ.get("MODE", "full") == "test":
+    print(f"키 길이 {len(KEY)}자", flush=True)
+    try:
+        d = call("nwvrqwxyaytdsfvhu", use_key=False, pIndex=1, pSize=5)
+        print("키 없이 호출: 서버 응답", list(d)[:2], flush=True)
+    except SystemExit as e:
+        print("키 없이 호출도 실패:", e, flush=True)
     m = rows("nwvrqwxyaytdsfvhu", size=5, limit=5)
     b = rows("ncocpgfiaoituanbr", size=5, limit=5, AGE="22")
     v = rows("nojepdqqaweusdfbi", size=5, limit=5, AGE="22", BILL_ID=b[0]["BILL_ID"]) if b else []
