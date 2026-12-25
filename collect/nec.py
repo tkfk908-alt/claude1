@@ -84,7 +84,9 @@ for sg in ("20200415", "20240410"):
     pr[sg] = {"total": len(w), "by_party": dict(sorted(by.items(), key=lambda t: -t[1]))}
 if pr: save("pr_seats.json", pr)
 
-# 3) 2026년 재·보궐 국회의원 당선인 (지역구 sgTypecode 2)
+# 3) 2026년 재·보궐 국회의원 당선인 (지역구 sgTypecode 2). 코드 목록 승인이 없으면 6월 3일 선거일로 직접 묻는다
+if not codes:
+    codes = [{"sgId": "20260603", "sgTypecode": "2", "sgName": "2026.6.3 (코드 목록 없이 직접 조회)"}]
 if codes:
     byelec = {}
     for c in codes:
